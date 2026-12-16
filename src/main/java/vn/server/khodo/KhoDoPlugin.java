@@ -26,7 +26,13 @@ import java.util.*;
 
 public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor {
 
-    private final Map<UUID, LinkedHashMap<Material, Integer>> playerStorage = new HashMap<>();
+    public static class SlotEntry {
+        public Material mat;
+        public int amount;
+        public SlotEntry(Material mat, int amount) { this.mat = mat; this.amount = amount; }
+    }
+
+    private final Map<UUID, List<SlotEntry>> playerStorage = new HashMap<>();
     private final Set<UUID> autoPickupDisabled = new HashSet<>();
     private File dataFolder;
     private Economy econ = null;
@@ -87,27 +93,50 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         return hand.hasItemMeta() && String.valueOf(hand.getItemMeta()).contains("tu_nung");
     }
 
-    private LinkedHashMap<Material, Integer> getStorage(UUID uuid) {
+    private List<SlotEntry> getStorage(UUID uuid) {
         return playerStorage.computeIfAbsent(uuid, u -> {
-            LinkedHashMap<Material, Integer> map = new LinkedHashMap<>();
+            List<SlotEntry> list = new ArrayList<>();
             File file = new File(dataFolder, u + ".yml");
-            if (!file.exists()) return map;
+            if (!file.exists()) return list;
             YamlConfiguration cfg = YamlConfiguration.loadConfiguration(file);
-            for (String k : cfg.getKeys(false)) {
-                Material m = Material.matchMaterial(k);
-                int a = cfg.getInt(k);
-                if (m != null && a > 0) map.put(m, a);
+            for (String line : cfg.getStringList("slots")) {
+                String[] parts = line.split(":");
+                if (parts.length == 2) {
+                    Material m = Material.matchMaterial(parts[0]);
+                    int a = Integer.parseInt(parts[1]);
+                    if (m != null && a > 0) list.add(new SlotEntry(m, a));
+                }
             }
-            return map;
+            return list;
         });
     }
 
     private void savePlayerData(UUID uuid) {
-        LinkedHashMap<Material, Integer> map = playerStorage.get(uuid);
-        if (map == null) return;
+        List<SlotEntry> list = playerStorage.get(uuid);
+        if (list == null) return;
         YamlConfiguration cfg = new YamlConfiguration();
-        map.forEach((k, v) -> { if (v > 0) cfg.set(k.name(), v); });
+        List<String> lines = new ArrayList<>();
+        for (SlotEntry se : list) if (se.amount > 0) lines.add(se.mat.name() + ":" + se.amount);
+        cfg.set("slots", lines);
         try { cfg.save(new File(dataFolder, uuid + ".yml")); } catch (IOException ignored) {}
+    }
+
+    private int addItemsToStorage(List<SlotEntry> list, Material mat, int amount, int maxSlot) {
+        int remaining = amount;
+        for (SlotEntry se : list) {
+            if (se.mat == mat && se.amount < maxSlot) {
+                int add = Math.min(remaining, maxSlot - se.amount);
+                se.amount += add;
+                remaining -= add;
+                if (remaining <= 0) return amount;
+            }
+        }
+        while (remaining > 0 && list.size() < 225) {
+            int add = Math.min(remaining, maxSlot);
+            list.add(new SlotEntry(mat, add));
+            remaining -= add;
+        }
+        return amount - remaining;
     }
 
     @EventHandler
@@ -118,7 +147,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         Player p = e.getPlayer();
         boolean smelt = canAutoSmelt(p);
         boolean store = !autoPickupDisabled.contains(p.getUniqueId());
-        LinkedHashMap<Material, Integer> map = getStorage(p.getUniqueId());
+        List<SlotEntry> list = getStorage(p.getUniqueId());
         int maxSlot = getMaxPerSlot(p);
 
         Iterator<Item> it = e.getItems().iterator();
@@ -131,13 +160,10 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             itemEntity.setItemStack(s);
 
             if (!store) continue;
-            int cur = map.getOrDefault(m, 0);
-            if (cur == 0 && map.size() >= 225) continue;
-            int add = Math.min(s.getAmount(), maxSlot - cur);
-            if (add > 0) {
-                map.put(m, cur + add);
-                if (add >= s.getAmount()) it.remove();
-                else s.setAmount(s.getAmount() - add);
+            int added = addItemsToStorage(list, m, s.getAmount(), maxSlot);
+            if (added > 0) {
+                if (added >= s.getAmount()) it.remove();
+                else s.setAmount(s.getAmount() - added);
             }
         }
     }
@@ -159,23 +185,22 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         Inventory inv = Bukkit.createInventory(holder, 54, Component.text("Kho - Trang " + safePage + "/5").color(NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         holder.setInventory(inv);
 
-        LinkedHashMap<Material, Integer> map = getStorage(p.getUniqueId());
-        List<Map.Entry<Material, Integer>> entries = new ArrayList<>(map.entrySet());
+        List<SlotEntry> list = getStorage(p.getUniqueId());
         int maxSlot = getMaxPerSlot(p);
         double mult = getSellMult(p);
 
         int start = (safePage - 1) * 45;
-        for (int i = 0; i < 45 && (start + i) < entries.size(); i++) {
-            Map.Entry<Material, Integer> e = entries.get(start + i);
-            double price = getConfig().getDouble("gia-ban." + e.getKey().name(), 0.0) * mult;
-            ItemStack icon = new ItemStack(e.getKey());
+        for (int i = 0; i < 45 && (start + i) < list.size(); i++) {
+            SlotEntry se = list.get(start + i);
+            double price = getConfig().getDouble("gia-ban." + se.mat.name(), 0.0) * mult;
+            ItemStack icon = new ItemStack(se.mat);
             ItemMeta meta = icon.getItemMeta();
             List<Component> lore = new ArrayList<>(List.of(
-                    Component.text("Đang chứa: ", NamedTextColor.GRAY).append(Component.text(e.getValue() + " / " + maxSlot + " cái", NamedTextColor.YELLOW)).decoration(TextDecoration.ITALIC, false),
+                    Component.text("Đang chứa: ", NamedTextColor.GRAY).append(Component.text(se.amount + " / " + maxSlot + " cái", NamedTextColor.YELLOW)).decoration(TextDecoration.ITALIC, false),
                     price > 0 ? Component.text("Giá bán: ", NamedTextColor.GRAY).append(Component.text(String.format("%.1f$ / cái", price), NamedTextColor.GREEN)).decoration(TextDecoration.ITALIC, false)
                               : Component.text("Giá bán: Không thể bán", NamedTextColor.DARK_GRAY).decoration(TextDecoration.ITALIC, false),
                     Component.empty(),
-                    Component.text("▸ Chuột Trái: Rút 1 | Phải: Rút 64 | Shift+Trái: Rút hết", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false)
+                    Component.text("▸ Chuột Trái: Rút 1 | Phải: Rút 64 | Shift+Trái: Rút hết ô", NamedTextColor.AQUA).decoration(TextDecoration.ITALIC, false)
             ));
             if (price > 0) lore.add(Component.text("▸ Phím Q (Vứt đồ): Bán sạch ô này", NamedTextColor.RED).decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
@@ -187,8 +212,8 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         for (int s = 45; s <= 53; s++) inv.setItem(s, glass);
         if (safePage > 1) inv.setItem(45, createBtn(Material.ARROW, "◀ Trang Trước", NamedTextColor.YELLOW, List.of()));
         inv.setItem(47, createBtn(Material.HOPPER, "Sắp xếp & Nén kho", NamedTextColor.GREEN, List.of(
-                Component.text("Gộp theo rank: " + maxSlot + " cái/ô", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.text("▸ Nhấn để cất đồ từ túi vào kho & sắp xếp!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
+                Component.text("Gộp theo rank: " + maxSlot + " cái/ô (Tối đa 225 ô)", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                Component.text("▸ Nhấn để cất đồ từ túi vào kho & dồn ô!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
         )));
         boolean on = !autoPickupDisabled.contains(p.getUniqueId());
         inv.setItem(49, createBtn(on ? Material.LIME_DYE : Material.GRAY_DYE, on ? "Tự động hút: ĐANG BẬT" : "Tự động hút: ĐANG TẮT", on ? NamedTextColor.GREEN : NamedTextColor.RED, List.of()));
@@ -216,19 +241,16 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         if (!(e.getWhoClicked() instanceof Player p)) return;
 
         int page = holder.page;
-        LinkedHashMap<Material, Integer> map = getStorage(p.getUniqueId());
+        List<SlotEntry> list = getStorage(p.getUniqueId());
         int maxSlot = getMaxPerSlot(p);
 
         if (e.getClickedInventory() == p.getInventory()) {
             ItemStack clicked = e.getCurrentItem();
             if (clicked == null || clicked.getType() == Material.AIR || clicked.getType() == Material.BEDROCK || clicked.hasItemMeta()) return;
-            int cur = map.getOrDefault(clicked.getType(), 0);
-            if (cur == 0 && map.size() >= 225) return;
             int want = e.getClick().isShiftClick() ? clicked.getAmount() : (e.isRightClick() ? Math.min(64, clicked.getAmount()) : 1);
-            int add = Math.min(want, maxSlot - cur);
-            if (add > 0) {
-                map.put(clicked.getType(), cur + add);
-                clicked.setAmount(clicked.getAmount() - add);
+            int added = addItemsToStorage(list, clicked.getType(), want, maxSlot);
+            if (added > 0) {
+                clicked.setAmount(clicked.getAmount() - added);
                 p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.4f);
                 openKho(p, page);
             }
@@ -249,13 +271,13 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             for (int i = 0; i < 36; i++) {
                 ItemStack invItem = p.getInventory().getItem(i);
                 if (invItem == null || invItem.getType() == Material.AIR || invItem.hasItemMeta()) continue;
-                int cur = map.getOrDefault(invItem.getType(), 0);
-                if (cur == 0 && map.size() >= 225) continue;
-                int add = Math.min(invItem.getAmount(), maxSlot - cur);
-                if (add > 0) { map.put(invItem.getType(), cur + add); invItem.setAmount(invItem.getAmount() - add); }
+                int added = addItemsToStorage(list, invItem.getType(), invItem.getAmount(), maxSlot);
+                if (added > 0) invItem.setAmount(invItem.getAmount() - added);
             }
-            TreeMap<Material, Integer> sorted = new TreeMap<>(Comparator.comparing(Enum::name));
-            sorted.putAll(map); map.clear(); map.putAll(sorted);
+            TreeMap<Material, Integer> totals = new TreeMap<>(Comparator.comparing(Enum::name));
+            for (SlotEntry se : list) totals.merge(se.mat, se.amount, Integer::sum);
+            list.clear();
+            totals.forEach((m, amt) -> addItemsToStorage(list, m, amt, maxSlot));
             p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.2f);
             openKho(p, page);
             return;
@@ -263,14 +285,12 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         if (slot == 51) {
             if (econ == null) { p.sendMessage(Component.text("Lỗi: Server chưa cài Vault/EssentialsX!", NamedTextColor.RED)); return; }
             double money = 0; int sold = 0; double mult = getSellMult(p);
-            List<Material> keys = new ArrayList<>(map.keySet());
             int start = e.isRightClick() ? 0 : (page - 1) * 45;
-            int end = e.isRightClick() ? keys.size() : Math.min(keys.size(), page * 45);
-            for (int i = start; i < end; i++) {
-                Material m = keys.get(i);
-                double pr = getConfig().getDouble("gia-ban." + m.name(), 0.0);
-                int amt = map.getOrDefault(m, 0);
-                if (pr > 0 && amt > 0) { money += pr * amt * mult; sold += amt; map.remove(m); }
+            int end = e.isRightClick() ? list.size() : Math.min(list.size(), page * 45);
+            for (int i = end - 1; i >= start; i--) {
+                SlotEntry se = list.get(i);
+                double pr = getConfig().getDouble("gia-ban." + se.mat.name(), 0.0);
+                if (pr > 0 && se.amount > 0) { money += pr * se.amount * mult; sold += se.amount; list.remove(i); }
             }
             if (sold > 0) {
                 econ.depositPlayer(p, money);
@@ -281,29 +301,27 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             return;
         }
 
-        if (slot >= 0 && slot < 45 && e.getCurrentItem() != null && e.getCurrentItem().getType() != Material.AIR) {
-            Material mat = e.getCurrentItem().getType();
-            int cur = map.getOrDefault(mat, 0);
-            if (cur <= 0) return;
-
+        int idx = (page - 1) * 45 + slot;
+        if (slot >= 0 && slot < 45 && idx < list.size()) {
+            SlotEntry se = list.get(idx);
             if (e.getClick() == ClickType.DROP || e.getClick() == ClickType.CONTROL_DROP) {
                 if (econ == null) return;
-                double pr = getConfig().getDouble("gia-ban." + mat.name(), 0.0);
+                double pr = getConfig().getDouble("gia-ban." + se.mat.name(), 0.0);
                 if (pr <= 0) return;
-                double earned = pr * cur * getSellMult(p);
-                map.remove(mat); econ.depositPlayer(p, earned);
+                double earned = pr * se.amount * getSellMult(p);
+                list.remove(idx); econ.depositPlayer(p, earned);
                 p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.3f);
-                p.sendMessage(Component.text("Đã bán " + cur + "x " + mat.name() + " nhận được " + String.format("%.1f$", earned) + "!", NamedTextColor.GREEN));
+                p.sendMessage(Component.text("Đã bán " + se.amount + "x " + se.mat.name() + " nhận được " + String.format("%.1f$", earned) + "!", NamedTextColor.GREEN));
                 openKho(p, page);
                 return;
             }
-
-            int want = (e.getClick() == ClickType.RIGHT) ? 64 : (e.getClick().isShiftClick() ? cur : 1);
-            int toGive = Math.min(cur, want);
-            HashMap<Integer, ItemStack> left = p.getInventory().addItem(new ItemStack(mat, toGive));
+            int want = (e.getClick() == ClickType.RIGHT) ? 64 : (e.getClick().isShiftClick() ? se.amount : 1);
+            int toGive = Math.min(se.amount, want);
+            HashMap<Integer, ItemStack> left = p.getInventory().addItem(new ItemStack(se.mat, toGive));
             int given = toGive - left.values().stream().mapToInt(ItemStack::getAmount).sum();
             if (given > 0) {
-                if (cur - given <= 0) map.remove(mat); else map.put(mat, cur - given);
+                se.amount -= given;
+                if (se.amount <= 0) list.remove(idx);
                 p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.2f);
                 openKho(p, page);
             }
