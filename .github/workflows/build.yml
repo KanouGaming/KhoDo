@@ -9,7 +9,8 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
-      - run: mvn package
+          cache: 'maven'
+      - run: mvn package -Dmaven.wagon.http.retryHandler.count=5
       - uses: actions/upload-artifact@v4
         with:
           name: KhoDo-JAR
