@@ -13,12 +13,17 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <paper.domain>repo.papermc.io</paper.domain>
         <paper.path>repository/maven-public/</paper.path>
+        <jitpack.domain>jitpack.io</jitpack.domain>
     </properties>
 
     <repositories>
         <repository>
             <id>papermc</id>
             <url>https://${paper.domain}/${paper.path}</url>
+        </repository>
+        <repository>
+            <id>jitpack.io</id>
+            <url>https://${jitpack.domain}</url>
         </repository>
     </repositories>
 
@@ -27,6 +32,12 @@
             <groupId>io.papermc.paper</groupId>
             <artifactId>paper-api</artifactId>
             <version>1.21.4-R0.1-SNAPSHOT</version>
+            <scope>provided</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.github.MilkBowl</groupId>
+            <artifactId>VaultAPI</artifactId>
+            <version>1.7.1</version>
             <scope>provided</scope>
         </dependency>
     </dependencies>
