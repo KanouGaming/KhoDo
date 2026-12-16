@@ -39,7 +39,6 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
             if (rsp != null) econ = rsp.getProvider();
         }
-        saveDefaultConfig();
         if (!getConfig().contains("gia-ban")) {
             Map<String, Double> p = new LinkedHashMap<>();
             p.put("COBBLESTONE", 1.0); p.put("COBBLED_DEEPSLATE", 1.0); p.put("STONE", 1.0); p.put("DEEPSLATE", 1.0);
