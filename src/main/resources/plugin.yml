@@ -2,6 +2,7 @@ name: KhoDo
 version: 1.0
 main: vn.server.khodo.KhoDoPlugin
 api-version: '1.21'
+softdepend: [Vault]
 commands:
   kho:
     description: Mở kho chứa vật phẩm ảo
