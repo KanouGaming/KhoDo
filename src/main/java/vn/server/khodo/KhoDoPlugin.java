@@ -78,7 +78,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         LinkedHashMap<Material, Integer> map = playerStorage.get(uuid);
         if (map == null) return;
         File file = new File(dataFolder, uuid + ".yml");
-        YamlConfiguration cfg = YamlConfiguration.loadConfiguration();
+       YamlConfiguration cfg = new YamlConfiguration();
         for (Map.Entry<Material, Integer> entry : map.entrySet()) {
             if (entry.getValue() > 0) cfg.set(entry.getKey().name(), entry.getValue());
         }
