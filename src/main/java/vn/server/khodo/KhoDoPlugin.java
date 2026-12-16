@@ -43,6 +43,23 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
             if (rsp != null) econ = rsp.getProvider();
         }
+        // [THÊM MỚI 1] Đăng ký biến %khodo_<VẬT_PHẨM>% cho PlaceholderAPI
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            new me.clip.placeholderapi.expansion.PlaceholderExpansion() {
+                @Override public String getIdentifier() { return "khodo"; }
+                @Override public String getAuthor() { return "ServerVN"; }
+                @Override public String getVersion() { return "1.0"; }
+                @Override public boolean persist() { return true; }
+                @Override public String onRequest(org.bukkit.OfflinePlayer p, String params) {
+                    if (p == null) return "0";
+                    Material m = Material.matchMaterial(params.toUpperCase());
+                    if (m == null) return "0";
+                    int sum = 0;
+                    for (SlotEntry se : getStorage(p.getUniqueId())) if (se.mat == m) sum += se.amount;
+                    return String.valueOf(sum);
+                }
+            }.register();
+        }
         if (!getConfig().contains("gia-ban")) {
             Map<String, Double> p = new LinkedHashMap<>();
             p.put("COBBLESTONE", 1.0); p.put("COBBLED_DEEPSLATE", 1.0); p.put("STONE", 1.0); p.put("DEEPSLATE", 1.0);
@@ -167,12 +184,30 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             }
         }
     }
-
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
             reloadConfig();
             sender.sendMessage(Component.text("Đã tải lại cấu hình KhoDo!", NamedTextColor.GREEN));
+            return true;
+        }
+        // [THÊM MỚI 2] Lệnh trừ trực tiếp vật phẩm trong /kho: /kho lay <tên> <vật_phẩm> <số_lượng>
+        if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            Material mat = Material.matchMaterial(args[2].toUpperCase());
+            int need = Integer.parseInt(args[3]);
+            if (target != null && mat != null && need > 0) {
+                List<SlotEntry> list = getStorage(target.getUniqueId());
+                for (int i = list.size() - 1; i >= 0 && need > 0; i--) {
+                    SlotEntry se = list.get(i);
+                    if (se.mat == mat) {
+                        int take = Math.min(need, se.amount);
+                        se.amount -= take;
+                        need -= take;
+                        if (se.amount <= 0) list.remove(i);
+                    }
+                }
+            }
             return true;
         }
         if (sender instanceof Player p) openKho(p, 1);
@@ -329,7 +364,8 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     private static class KhoHolder implements InventoryHolder {
-        final int page; private Inventory inv;
+        final int page;
+        private Inventory inv;
         KhoHolder(int page) { this.page = page; }
         void setInventory(Inventory inv) { this.inv = inv; }
         @Override public Inventory getInventory() { return inv; }
