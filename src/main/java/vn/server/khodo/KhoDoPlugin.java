@@ -52,10 +52,15 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
                 @Override public boolean persist() { return true; }
                 @Override public String onRequest(org.bukkit.OfflinePlayer p, String params) {
                     if (p == null) return "0";
-                    Material m = Material.matchMaterial(params.toUpperCase());
-                    if (m == null) return "0";
-                    int sum = 0;
-                    for (SlotEntry se : getStorage(p.getUniqueId())) if (se.mat == m) sum += se.amount;
+int sum = 0;
+for (SlotEntry se : getStorage(p.getUniqueId())) if (se.mat == m) sum += se.amount;
+if (p.isOnline() && p.getPlayer() != null) {
+    for (ItemStack item : p.getPlayer().getInventory().getContents()) {
+        if (item != null && item.getType() == m && !item.hasItemMeta()) sum += item.getAmount();
+    }
+}
+return String.valueOf(sum);
+
                     return String.valueOf(sum);
                 }
             }.register();
@@ -87,7 +92,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     private double getSellMult(Player p) {
-        if (p.hasPermission("khodo.rank.daigia") || p.isOp()) return 1.35;
+        case COBBLESTONE -> Material.STONE;
         return p.hasPermission("khodo.rank.trungnong") ? 1.15 : 1.0;
     }
 
@@ -156,22 +161,32 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         return amount - remaining;
     }
 
-    @EventHandler
-    public void onQuit(PlayerQuitEvent e) { savePlayerData(e.getPlayer().getUniqueId()); }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onBlockDrop(BlockDropItemEvent e) {
-        Player p = e.getPlayer();
-        boolean smelt = canAutoSmelt(p);
-        boolean store = !autoPickupDisabled.contains(p.getUniqueId());
-        List<SlotEntry> list = getStorage(p.getUniqueId());
-        int maxSlot = getMaxPerSlot(p);
-
-        Iterator<Item> it = e.getItems().iterator();
-        while (it.hasNext()) {
-            Item itemEntity = it.next();
-            ItemStack s = itemEntity.getItemStack();
-            if (s.getType() == Material.BEDROCK || s.hasItemMeta()) continue;
+           if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            Material mat = Material.matchMaterial(args[2].toUpperCase());
+            int need = Integer.parseInt(args[3]);
+            if (target != null && mat != null && need > 0) {
+                List<SlotEntry> list = getStorage(target.getUniqueId());
+                for (int i = list.size() - 1; i >= 0 && need > 0; i--) {
+                    SlotEntry se = list.get(i);
+                    if (se.mat == mat) {
+                        int take = Math.min(need, se.amount);
+                        se.amount -= take;
+                        need -= take;
+                        if (se.amount <= 0) list.remove(i);
+                    }
+                }
+                for (int i = 0; i < 36 && need > 0; i++) {
+                    ItemStack item = target.getInventory().getItem(i);
+                    if (item != null && item.getType() == mat && !item.hasItemMeta()) {
+                        int take = Math.min(need, item.getAmount());
+                        item.setAmount(item.getAmount() - take);
+                        need -= take;
+                    }
+                }
+            }
+            return true;
+        }
             Material m = smelt ? smeltMaterial(s.getType()) : s.getType();
             s.setType(m);
             itemEntity.setItemStack(s);
