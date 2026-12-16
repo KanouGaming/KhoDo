@@ -14,8 +14,6 @@
         <paper.domain>repo.papermc.io</paper.domain>
         <paper.path>repository/maven-public/</paper.path>
         <jitpack.domain>jitpack.io</jitpack.domain>
-        <papi.domain>https://extendedclip.com</papi.domain>
-        <papi.path>content/repositories/placeholderapi/</papi.path>
     </properties>
 
     <repositories>
@@ -26,10 +24,6 @@
         <repository>
             <id>jitpack.io</id>
             <url>https://${jitpack.domain}</url>
-        </repository>
-        <repository>
-            <id>placeholderapi</id>
-            <url>https://${papi.domain}/${papi.path}</url>
         </repository>
     </repositories>
 
@@ -47,8 +41,8 @@
             <scope>provided</scope>
         </dependency>
         <dependency>
-            <groupId>me.clip</groupId>
-            <artifactId>placeholderapi</artifactId>
+            <groupId>com.github.PlaceholderAPI</groupId>
+            <artifactId>PlaceholderAPI</artifactId>
             <version>2.11.6</version>
             <scope>provided</scope>
         </dependency>
