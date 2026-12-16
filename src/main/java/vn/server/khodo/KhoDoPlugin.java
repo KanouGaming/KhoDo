@@ -258,7 +258,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         if (safePage > 1) inv.setItem(45, createBtn(Material.ARROW, "◀ Trang Trước", NamedTextColor.YELLOW, List.of()));
         inv.setItem(47, createBtn(Material.HOPPER, "Sắp xếp & Nén kho", NamedTextColor.GREEN, List.of(
                 Component.text("Gộp theo rank: " + maxSlot + " cái/ô (Tối đa 225 ô)", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                CComponent.text("▸ Nhấn để sắp xếp & dồn ô trong kho!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
+                Component.text("▸ Nhấn để sắp xếp & dồn ô trong kho!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
         )));
         boolean on = !autoPickupDisabled.contains(p.getUniqueId());
         inv.setItem(49, createBtn(on ? Material.LIME_DYE : Material.GRAY_DYE, on ? "Tự động hút: ĐANG BẬT" : "Tự động hút: ĐANG TẮT", on ? NamedTextColor.GREEN : NamedTextColor.RED, List.of()));
