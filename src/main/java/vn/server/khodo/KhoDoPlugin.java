@@ -17,8 +17,6 @@ import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.*;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -58,9 +56,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
     }
 
     @Override
-    public void onDisable() {
-        playerStorage.keySet().forEach(this::savePlayerData);
-    }
+    public void onDisable() { playerStorage.keySet().forEach(this::savePlayerData); }
 
     private int getMaxPerSlot(Player p) {
         if (p.hasPermission("khodo.rank.daigia") || p.isOp()) return 5000;
@@ -70,6 +66,25 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
     private double getSellMult(Player p) {
         if (p.hasPermission("khodo.rank.daigia") || p.isOp()) return 1.35;
         return p.hasPermission("khodo.rank.trungnong") ? 1.15 : 1.0;
+    }
+
+    private Material smeltMaterial(Material mat) {
+        return switch (mat) {
+            case RAW_IRON -> Material.IRON_INGOT;
+            case RAW_GOLD -> Material.GOLD_INGOT;
+            case RAW_COPPER -> Material.COPPER_INGOT;
+            case ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP;
+            case COBBLESTONE -> Material.STONE;
+            case COBBLED_DEEPSLATE -> Material.DEEPSLATE;
+            case SAND, RED_SAND -> Material.GLASS;
+            default -> mat;
+        };
+    }
+
+    private boolean canAutoSmelt(Player p) {
+        if (p.hasPermission("khodo.autosmelt")) return true;
+        ItemStack hand = p.getInventory().getItemInMainHand();
+        return hand.hasItemMeta() && String.valueOf(hand.getItemMeta()).contains("tu_nung");
     }
 
     private LinkedHashMap<Material, Integer> getStorage(UUID uuid) {
@@ -101,14 +116,21 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockDrop(BlockDropItemEvent e) {
         Player p = e.getPlayer();
-        if (autoPickupDisabled.contains(p.getUniqueId())) return;
+        boolean smelt = canAutoSmelt(p);
+        boolean store = !autoPickupDisabled.contains(p.getUniqueId());
         LinkedHashMap<Material, Integer> map = getStorage(p.getUniqueId());
         int maxSlot = getMaxPerSlot(p);
+
         Iterator<Item> it = e.getItems().iterator();
         while (it.hasNext()) {
-            ItemStack s = it.next().getItemStack();
-            Material m = s.getType();
-            if (m == Material.BEDROCK || s.hasItemMeta()) continue;
+            Item itemEntity = it.next();
+            ItemStack s = itemEntity.getItemStack();
+            if (s.getType() == Material.BEDROCK || s.hasItemMeta()) continue;
+            Material m = smelt ? smeltMaterial(s.getType()) : s.getType();
+            s.setType(m);
+            itemEntity.setItemStack(s);
+
+            if (!store) continue;
             int cur = map.getOrDefault(m, 0);
             if (cur == 0 && map.size() >= 225) continue;
             int add = Math.min(s.getAmount(), maxSlot - cur);
@@ -164,22 +186,16 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         ItemStack glass = createBtn(Material.BLACK_STAINED_GLASS_PANE, " ", NamedTextColor.GRAY, List.of());
         for (int s = 45; s <= 53; s++) inv.setItem(s, glass);
         if (safePage > 1) inv.setItem(45, createBtn(Material.ARROW, "◀ Trang Trước", NamedTextColor.YELLOW, List.of()));
-
         inv.setItem(47, createBtn(Material.HOPPER, "Sắp xếp & Nén kho", NamedTextColor.GREEN, List.of(
                 Component.text("Gộp theo rank: " + maxSlot + " cái/ô", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                 Component.text("▸ Nhấn để cất đồ từ túi vào kho & sắp xếp!", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
         )));
-
         boolean on = !autoPickupDisabled.contains(p.getUniqueId());
         inv.setItem(49, createBtn(on ? Material.LIME_DYE : Material.GRAY_DYE, on ? "Tự động hút: ĐANG BẬT" : "Tự động hút: ĐANG TẮT", on ? NamedTextColor.GREEN : NamedTextColor.RED, List.of()));
-
         inv.setItem(51, createBtn(Material.GOLD_INGOT, "Bán Khoáng Sản", NamedTextColor.GOLD, List.of(
                 Component.text("Hệ số Rank: " + mult + "x", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
-                Component.empty(),
-                Component.text("▸ Chuột Trái: Chỉ bán TRANG HIỆN TẠI (Trang " + safePage + ")", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false),
-                Component.text("▸ Chuột Phải: Bán TOÀN BỘ KHO (Cả 5 trang)", NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false)
+                Component.text("▸ Chuột Trái: Bán TRANG " + safePage + " | Phải: Bán CẢ KHO", NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false)
         )));
-
         if (safePage < 5) inv.setItem(53, createBtn(Material.ARROW, "Trang Sau ▶", NamedTextColor.YELLOW, List.of()));
         p.openInventory(inv);
     }
@@ -206,13 +222,12 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         if (e.getClickedInventory() == p.getInventory()) {
             ItemStack clicked = e.getCurrentItem();
             if (clicked == null || clicked.getType() == Material.AIR || clicked.getType() == Material.BEDROCK || clicked.hasItemMeta()) return;
-            Material mat = clicked.getType();
-            int cur = map.getOrDefault(mat, 0);
+            int cur = map.getOrDefault(clicked.getType(), 0);
             if (cur == 0 && map.size() >= 225) return;
             int want = e.getClick().isShiftClick() ? clicked.getAmount() : (e.isRightClick() ? Math.min(64, clicked.getAmount()) : 1);
             int add = Math.min(want, maxSlot - cur);
             if (add > 0) {
-                map.put(mat, cur + add);
+                map.put(clicked.getType(), cur + add);
                 clicked.setAmount(clicked.getAmount() - add);
                 p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.4f);
                 openKho(p, page);
@@ -260,11 +275,8 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             if (sold > 0) {
                 econ.depositPlayer(p, money);
                 p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.4f);
-                String scope = e.isRightClick() ? "toàn bộ kho" : ("Trang " + page);
-                p.sendMessage(Component.text("Đã bán " + sold + " vật phẩm ở " + scope + " và nhận được " + String.format("%.1f$", money) + "!", NamedTextColor.GREEN));
+                p.sendMessage(Component.text("Đã bán " + sold + " vật phẩm và nhận được " + String.format("%.1f$", money) + "!", NamedTextColor.GREEN));
                 openKho(p, page);
-            } else {
-                p.sendMessage(Component.text("Không có vật phẩm nào có giá trị để bán!", NamedTextColor.YELLOW));
             }
             return;
         }
@@ -277,7 +289,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             if (e.getClick() == ClickType.DROP || e.getClick() == ClickType.CONTROL_DROP) {
                 if (econ == null) return;
                 double pr = getConfig().getDouble("gia-ban." + mat.name(), 0.0);
-                if (pr <= 0) { p.sendMessage(Component.text("Vật phẩm này không thể bán!", NamedTextColor.RED)); return; }
+                if (pr <= 0) return;
                 double earned = pr * cur * getSellMult(p);
                 map.remove(mat); econ.depositPlayer(p, earned);
                 p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.3f);
