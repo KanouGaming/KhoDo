@@ -43,7 +43,6 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             RegisteredServiceProvider<Economy> rsp = getServer().getServicesManager().getRegistration(Economy.class);
             if (rsp != null) econ = rsp.getProvider();
         }
-        // [THÊM MỚI 1] Đăng ký biến %khodo_<VẬT_PHẨM>% cho PlaceholderAPI
         if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
             new me.clip.placeholderapi.expansion.PlaceholderExpansion() {
                 @Override public String getIdentifier() { return "khodo"; }
@@ -52,15 +51,15 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
                 @Override public boolean persist() { return true; }
                 @Override public String onRequest(org.bukkit.OfflinePlayer p, String params) {
                     if (p == null) return "0";
-int sum = 0;
-for (SlotEntry se : getStorage(p.getUniqueId())) if (se.mat == m) sum += se.amount;
-if (p.isOnline() && p.getPlayer() != null) {
-    for (ItemStack item : p.getPlayer().getInventory().getContents()) {
-        if (item != null && item.getType() == m && !item.hasItemMeta()) sum += item.getAmount();
-    }
-}
-return String.valueOf(sum);
-
+                    Material m = Material.matchMaterial(params.toUpperCase());
+                    if (m == null) return "0";
+                    int sum = 0;
+                    for (SlotEntry se : getStorage(p.getUniqueId())) if (se.mat == m) sum += se.amount;
+                    if (p.isOnline() && p.getPlayer() != null) {
+                        for (ItemStack item : p.getPlayer().getInventory().getContents()) {
+                            if (item != null && item.getType() == m && !item.hasItemMeta()) sum += item.getAmount();
+                        }
+                    }
                     return String.valueOf(sum);
                 }
             }.register();
@@ -92,7 +91,7 @@ return String.valueOf(sum);
     }
 
     private double getSellMult(Player p) {
-        case COBBLESTONE -> Material.STONE;
+        if (p.hasPermission("khodo.rank.daigia") || p.isOp()) return 1.35;
         return p.hasPermission("khodo.rank.trungnong") ? 1.15 : 1.0;
     }
 
@@ -102,7 +101,6 @@ return String.valueOf(sum);
             case RAW_GOLD -> Material.GOLD_INGOT;
             case RAW_COPPER -> Material.COPPER_INGOT;
             case ANCIENT_DEBRIS -> Material.NETHERITE_SCRAP;
-            case COBBLESTONE -> Material.STONE;
             case COBBLED_DEEPSLATE -> Material.DEEPSLATE;
             case SAND, RED_SAND -> Material.GLASS;
             default -> mat;
@@ -161,7 +159,42 @@ return String.valueOf(sum);
         return amount - remaining;
     }
 
-           if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
+    @EventHandler
+    public void onQuit(PlayerQuitEvent e) { savePlayerData(e.getPlayer().getUniqueId()); }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onBlockDrop(BlockDropItemEvent e) {
+        Player p = e.getPlayer();
+        boolean smelt = canAutoSmelt(p);
+        boolean store = !autoPickupDisabled.contains(p.getUniqueId());
+        List<SlotEntry> list = getStorage(p.getUniqueId());
+        int maxSlot = getMaxPerSlot(p);
+
+        Iterator<Item> it = e.getItems().iterator();
+        while (it.hasNext()) {
+            Item itemEntity = it.next();
+            ItemStack s = itemEntity.getItemStack();
+            if (s.getType() == Material.BEDROCK || s.hasItemMeta()) continue;
+            Material m = smelt ? smeltMaterial(s.getType()) : s.getType();
+            s.setType(m);
+            itemEntity.setItemStack(s);
+
+            if (!store) continue;
+            int added = addItemsToStorage(list, m, s.getAmount(), maxSlot);
+            if (added > 0) {
+                if (added >= s.getAmount()) it.remove();
+                else s.setAmount(s.getAmount() - added);
+            }
+        }
+    }
+    @Override
+    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
+        if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
+            reloadConfig();
+            sender.sendMessage(Component.text("Đã tải lại cấu hình KhoDo!", NamedTextColor.GREEN));
+            return true;
+        }
+        if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
             Player target = Bukkit.getPlayerExact(args[1]);
             Material mat = Material.matchMaterial(args[2].toUpperCase());
             int need = Integer.parseInt(args[3]);
@@ -182,44 +215,6 @@ return String.valueOf(sum);
                         int take = Math.min(need, item.getAmount());
                         item.setAmount(item.getAmount() - take);
                         need -= take;
-                    }
-                }
-            }
-            return true;
-        }
-            Material m = smelt ? smeltMaterial(s.getType()) : s.getType();
-            s.setType(m);
-            itemEntity.setItemStack(s);
-
-            if (!store) continue;
-            int added = addItemsToStorage(list, m, s.getAmount(), maxSlot);
-            if (added > 0) {
-                if (added >= s.getAmount()) it.remove();
-                else s.setAmount(s.getAmount() - added);
-            }
-        }
-    }
-    @Override
-    public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
-            reloadConfig();
-            sender.sendMessage(Component.text("Đã tải lại cấu hình KhoDo!", NamedTextColor.GREEN));
-            return true;
-        }
-        // [THÊM MỚI 2] Lệnh trừ trực tiếp vật phẩm trong /kho: /kho lay <tên> <vật_phẩm> <số_lượng>
-        if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
-            Player target = Bukkit.getPlayerExact(args[1]);
-            Material mat = Material.matchMaterial(args[2].toUpperCase());
-            int need = Integer.parseInt(args[3]);
-            if (target != null && mat != null && need > 0) {
-                List<SlotEntry> list = getStorage(target.getUniqueId());
-                for (int i = list.size() - 1; i >= 0 && need > 0; i--) {
-                    SlotEntry se = list.get(i);
-                    if (se.mat == mat) {
-                        int take = Math.min(need, se.amount);
-                        se.amount -= take;
-                        need -= take;
-                        if (se.amount <= 0) list.remove(i);
                     }
                 }
             }
