@@ -107,11 +107,18 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         };
     }
 
-    private boolean canAutoSmelt(Player p) {
-        if (p.hasPermission("khodo.autosmelt")) return true;
-        ItemStack hand = p.getInventory().getItemInMainHand();
-        return hand.hasItemMeta() && String.valueOf(hand.getItemMeta()).contains("tu_nung");
-    }
+ private boolean canAutoSmelt(Player p) {
+     ItemStack hand = p.getInventory().getItemInMainHand();
+     if (!hand.hasItemMeta()) return false;
+     ItemMeta meta = hand.getItemMeta();
+     if (meta.getAsString().contains("tu_nung")) return true;
+     if (meta.hasLore() && meta.lore() != null) {
+         for (Component line : meta.lore()) {
+             if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line).contains("Tự Nung")) return true;
+         }
+     }
+     return false;
+ }
 
     private List<SlotEntry> getStorage(UUID uuid) {
         return playerStorage.computeIfAbsent(uuid, u -> {
