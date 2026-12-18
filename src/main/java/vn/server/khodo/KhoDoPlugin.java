@@ -193,6 +193,11 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
                 else s.setAmount(s.getAmount() - added);
             }
         }
+        org.bukkit.block.Block b = e.getBlock();
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (p.isOnline()) p.sendBlockChange(b.getLocation(), b.getBlockData());
+        }, 1L);
+        
     }
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
