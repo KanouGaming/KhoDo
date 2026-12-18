@@ -3,10 +3,14 @@ package vn.server.khodo;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.milkbowl.vault.economy.Economy;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+import org.bukkit.block.data.Waterlogged;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Item;
@@ -107,18 +111,18 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
         };
     }
 
- private boolean canAutoSmelt(Player p) {
-     ItemStack hand = p.getInventory().getItemInMainHand();
-     if (!hand.hasItemMeta()) return false;
-     ItemMeta meta = hand.getItemMeta();
-     if (meta.getAsString().contains("tu_nung")) return true;
-     if (meta.hasLore() && meta.lore() != null) {
-         for (Component line : meta.lore()) {
-             if (net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(line).contains("Tự Nung")) return true;
-         }
-     }
-     return false;
- }
+    private boolean canAutoSmelt(Player p) {
+        ItemStack hand = p.getInventory().getItemInMainHand();
+        if (!hand.hasItemMeta()) return false;
+        ItemMeta meta = hand.getItemMeta();
+        if (meta.getAsString().contains("tu_nung")) return true;
+        if (meta.hasLore() && meta.lore() != null) {
+            for (Component line : meta.lore()) {
+                if (PlainTextComponentSerializer.plainText().serialize(line).contains("Tự Nung")) return true;
+            }
+        }
+        return false;
+    }
 
     private List<SlotEntry> getStorage(UUID uuid) {
         return playerStorage.computeIfAbsent(uuid, u -> {
@@ -192,32 +196,28 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
                 if (added >= s.getAmount()) it.remove();
                 else s.setAmount(s.getAmount() - added);
             }
-            }
         }
-        org.bukkit.block.Block b = e.getBlock();
+
+        Block b = e.getBlock();
         boolean nearWaterFence = false;
-        for (org.bukkit.block.BlockFace face : new org.bukkit.block.BlockFace[]{
-                org.bukkit.block.BlockFace.NORTH, org.bukkit.block.BlockFace.SOUTH,
-                org.bukkit.block.BlockFace.EAST, org.bukkit.block.BlockFace.WEST,
-                org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockFace.DOWN}) {
-            org.bukkit.block.Block rel = b.getRelative(face);
-            if (rel.getType() == Material.WATER || (rel.getBlockData() instanceof org.bukkit.block.data.Waterlogged wl && wl.isWaterlogged())) {
+        for (BlockFace face : new BlockFace[]{BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP, BlockFace.DOWN}) {
+            Block rel = b.getRelative(face);
+            if (rel.getType() == Material.WATER || (rel.getBlockData() instanceof Waterlogged wl && wl.isWaterlogged())) {
                 nearWaterFence = true;
                 break;
             }
         }
         final boolean isGen = nearWaterFence;
         Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (isGen && b.getType() == Material.AIR) {
-                b.setType(Material.COBBLESTONE, true);
-            }
+            if (isGen && b.getType() == Material.AIR) b.setType(Material.COBBLESTONE, true);
             if (p.isOnline()) p.sendBlockChange(b.getLocation(), b.getBlockData());
         }, 1L);
     }
-
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-
+        if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
+            reloadConfig();
+            sender.sendMessage(Component.text("Đã tải lại cấu hình KhoDo!", NamedTextColor.GREEN));
             return true;
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
