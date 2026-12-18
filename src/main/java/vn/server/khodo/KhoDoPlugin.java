@@ -192,6 +192,7 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
                 if (added >= s.getAmount()) it.remove();
                 else s.setAmount(s.getAmount() - added);
             }
+            }
         }
         org.bukkit.block.Block b = e.getBlock();
         boolean nearWaterFence = false;
@@ -212,12 +213,11 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             }
             if (p.isOnline()) p.sendBlockChange(b.getLocation(), b.getBlockData());
         }, 1L);
+    }
 
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
-        if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
-            reloadConfig();
-            sender.sendMessage(Component.text("Đã tải lại cấu hình KhoDo!", NamedTextColor.GREEN));
+
             return true;
         }
         if (args.length == 4 && args[0].equalsIgnoreCase("lay") && sender.hasPermission("khodo.admin")) {
