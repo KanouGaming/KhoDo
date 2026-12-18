@@ -194,11 +194,25 @@ public class KhoDoPlugin extends JavaPlugin implements Listener, CommandExecutor
             }
         }
         org.bukkit.block.Block b = e.getBlock();
+        boolean nearWaterFence = false;
+        for (org.bukkit.block.BlockFace face : new org.bukkit.block.BlockFace[]{
+                org.bukkit.block.BlockFace.NORTH, org.bukkit.block.BlockFace.SOUTH,
+                org.bukkit.block.BlockFace.EAST, org.bukkit.block.BlockFace.WEST,
+                org.bukkit.block.BlockFace.UP, org.bukkit.block.BlockFace.DOWN}) {
+            org.bukkit.block.Block rel = b.getRelative(face);
+            if (rel.getType() == Material.WATER || (rel.getBlockData() instanceof org.bukkit.block.data.Waterlogged wl && wl.isWaterlogged())) {
+                nearWaterFence = true;
+                break;
+            }
+        }
+        final boolean isGen = nearWaterFence;
         Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (isGen && b.getType() == Material.AIR) {
+                b.setType(Material.COBBLESTONE, true);
+            }
             if (p.isOnline()) p.sendBlockChange(b.getLocation(), b.getBlockData());
         }, 1L);
-        
-    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command cmd, String label, String[] args) {
         if (args.length > 0 && args[0].equalsIgnoreCase("reload") && sender.hasPermission("khodo.admin")) {
